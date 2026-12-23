@@ -158,11 +158,7 @@ export type ParenArithm = Located & {
 };
 /** An arithmetic expression: literal, variable expansion, parens, or operator. */
 export type ArithExpr =
-  | ArithLit
-  | ParamExp
-  | BinaryArithm
-  | UnaryArithm
-  | ParenArithm;
+  ArithLit | ParamExp | BinaryArithm | UnaryArithm | ParenArithm;
 export type ArithExp = Located & { type: "ArithExp"; x: ArithExpr };
 export type ProcSubst = Located & {
   type: "ProcSubst";

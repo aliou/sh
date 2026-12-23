@@ -3,15 +3,17 @@ import { stripPos } from "./strip-pos";
 
 declare module "vitest" {
   // Extending `Matchers` is the supported way to register a custom matcher.
-  // The default type parameter (`T = any`) must match vitest's declaration.
-  // biome-ignore lint/suspicious/noExplicitAny: must match vitest declaration
-  interface Matchers<T = any> {
+  // The type parameters must match vitest's declaration.
+  interface Matchers<
+    R extends void | Promise<void> = void | Promise<void>,
+    T = unknown,
+  > {
     /**
      * Deep equality check that ignores `pos`/`end` location fields anywhere
      * in the actual or expected values. Use for parser tests so fixtures can
      * focus on AST shape.
      */
-    toMatchAst(expected: unknown): T;
+    toMatchAst(expected: unknown): R;
   }
 }
 
