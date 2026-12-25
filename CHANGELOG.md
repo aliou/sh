@@ -1,5 +1,12 @@
 # @aliou/sh
 
+## 0.4.2
+
+### Patch Changes
+
+- 4e0a393: Update the Vite development dependency to fix CVE-2026-140097, and refresh the rest of the toolchain: TypeScript 7, Vitest 5, rolldown 1.5.1, Biome 2.6.11, Lefthook 2, and current GitHub Actions versions.
+- 782ed14: Anchor positions inside command substitution, backticks, and process substitution to the source. Statements and words parsed from a substitution body reported offsets relative to the body instead of the outer source, so `echo $(rm -rf x)` located `rm` at offset 0 (pointing at `echo $(r`). Positions now resolve against the full input in all dialects.
+
 ## 0.4.1
 
 ### Patch Changes
