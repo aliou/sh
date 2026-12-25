@@ -547,10 +547,9 @@ function parseSubstBody(
   options: ParseOptions | undefined,
   base: Pos | undefined,
 ): Statement[] {
+  const origin: Pos = { offset: 0, line: 1, col: 1 };
   const prog = parseInnerProgram(raw, options, innerBase(part));
-  if (base) {
-    rebaseTree(prog.body, rebasePos(innerBase(part), base));
-  }
+  rebaseTree(prog.body, rebasePos(innerBase(part), base ?? origin));
   return prog.body;
 }
 

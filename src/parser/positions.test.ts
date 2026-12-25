@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { Pos, SimpleCommand, WhileClause } from "../ast";
+import type { CmdSubst, Pos, SimpleCommand, WhileClause } from "../ast";
 import { parse } from "../parse";
+
+function substOf(src: string, index: number): CmdSubst {
+  const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+  const part = expectDefined(
+    expectDefined(expectDefined(cmd.words)[index]).parts[0],
+  );
+  if (part.type !== "CmdSubst") throw new Error("expected CmdSubst");
+  return part;
+}
+
+function innerName(cmd: SimpleCommand): Pos {
+  const part = expectDefined(
+    expectDefined(expectDefined(cmd.words)[0]).parts[0],
+  );
+  if (part.type !== "Literal") throw new Error("expected Literal");
+  return expectDefined(part.pos);
+}
 
 function expectDefined<T>(value: T | undefined): T {
   expect(value).toBeDefined();
@@ -59,6 +76,53 @@ describe("position tracking", () => {
     expect(expansion.type).toBe("ParamExp");
     expect(expansion.pos).toEqual<Pos>({ offset: 5, line: 1, col: 6 });
     expect(expansion.end).toEqual<Pos>({ offset: 9, line: 1, col: 10 });
+  });
+
+  it("anchors statements inside command substitution to the source", () => {
+    const src = "echo $(rm -rf x)";
+    const subst = substOf(src, 1);
+    expect(subst.pos).toEqual<Pos>({ offset: 5, line: 1, col: 6 });
+    const stmt = expectDefined(subst.stmts[0]);
+    expect(stmt.pos).toEqual<Pos>({ offset: 7, line: 1, col: 8 });
+    expect(stmt.end).toEqual<Pos>({ offset: 15, line: 1, col: 16 });
+    const cmd = stmt.command as SimpleCommand;
+    expect(cmd.pos).toEqual<Pos>({ offset: 7, line: 1, col: 8 });
+    expect(innerName(cmd)).toEqual<Pos>({ offset: 7, line: 1, col: 8 });
+  });
+
+  it("anchors statements inside backticks to the source", () => {
+    const src = "echo `rm -rf x`";
+    const subst = substOf(src, 1);
+    expect(subst.pos).toEqual<Pos>({ offset: 5, line: 1, col: 6 });
+    const stmt = expectDefined(subst.stmts[0]);
+    expect(stmt.pos).toEqual<Pos>({ offset: 6, line: 1, col: 7 });
+    const cmd = stmt.command as SimpleCommand;
+    expect(innerName(cmd)).toEqual<Pos>({ offset: 6, line: 1, col: 7 });
+  });
+
+  it("anchors statements inside process substitution to the source", () => {
+    const src = "cat <(rm -rf x)";
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const part = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (part.type !== "ProcSubst") throw new Error("expected ProcSubst");
+    expect(part.pos).toEqual<Pos>({ offset: 4, line: 1, col: 5 });
+    const stmt = expectDefined(part.stmts[0]);
+    expect(stmt.pos).toEqual<Pos>({ offset: 6, line: 1, col: 7 });
+    const inner = stmt.command as SimpleCommand;
+    expect(innerName(inner)).toEqual<Pos>({ offset: 6, line: 1, col: 7 });
+  });
+
+  it("tracks line and col for statements across newlines inside substitution", () => {
+    const src = "echo $(echo a\necho b)";
+    const subst = substOf(src, 1);
+    const second = expectDefined(subst.stmts[1]);
+    expect(second.pos).toEqual<Pos>({
+      offset: src.indexOf("echo b"),
+      line: 2,
+      col: 1,
+    });
   });
 
   it("keeps literal positions before escaped characters and continuations", () => {
