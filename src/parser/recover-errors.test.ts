@@ -26,6 +26,17 @@ describe("recoverErrors mode", () => {
     expect(result.errors?.[0]?.message).toMatch(/end of input|fi|then/i);
   });
 
+  it("keeps complete statements before an unclosed double quote", () => {
+    const result = parse('echo a; echo "unclosed', { recoverErrors: true });
+    expect(result.ast.body).toHaveLength(2);
+    expect((result.errors ?? []).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps complete statements before an unclosed single quote", () => {
+    const result = parse("echo a\necho 'unclosed", { recoverErrors: true });
+    expect(result.ast.body).toHaveLength(2);
+  });
+
   it("does not throw on unclosed quotes", () => {
     expect(() =>
       parse("echo 'unterminated", { recoverErrors: true }),
