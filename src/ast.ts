@@ -9,7 +9,7 @@ export type ParseOptions = {
   fragmentTokens?: boolean;
 };
 
-/** A position in the source. `offset` is 0-indexed bytes; `line`/`col` are 1-indexed. */
+/** A position in the source. `offset` is a 0-indexed JavaScript string index; `line`/`col` are 1-indexed. */
 export type Pos = { offset: number; line: number; col: number };
 
 /** Sentinel position used when a node is built outside the parser (e.g. test fixtures). */
