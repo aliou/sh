@@ -70,7 +70,6 @@ export function drainPendingHeredocs(s: ParserState): void {
       pos: bodyToken.pos,
       end: bodyToken.end,
     };
-    redirect.end = bodyToken.end;
   }
 }
 
