@@ -8,7 +8,7 @@ export type ParseOptions = {
   recoverErrors?: boolean;
 };
 
-/** A position in the source. `offset` is 0-indexed bytes; `line`/`col` are 1-indexed. */
+/** A position in the source. `offset` is a 0-indexed JavaScript string index; `line`/`col` are 1-indexed. */
 export type Pos = { offset: number; line: number; col: number };
 
 /** Sentinel position used when a node is built outside the parser (e.g. test fixtures). */
@@ -158,7 +158,7 @@ export type ParenArithm = Located & {
 };
 /** An arithmetic expression: literal, variable expansion, parens, or operator. */
 export type ArithExpr =
-  ArithLit | ParamExp | BinaryArithm | UnaryArithm | ParenArithm;
+  ArithLit | ParamExp | BinaryArithm | UnaryArithm | ParenArithm | CmdSubst;
 export type ArithExp = Located & { type: "ArithExp"; x: ArithExpr };
 export type ProcSubst = Located & {
   type: "ProcSubst";

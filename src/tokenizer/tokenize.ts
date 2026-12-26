@@ -13,7 +13,12 @@ import { scanBacktick } from "./scan-backtick";
 import { scanExpansion } from "./scan-expansion";
 import { scanExtGlob } from "./scan-extglob";
 import { tryRedirOp } from "./scan-redir";
-import type { SymbolTokenValue, Token, TokenWordPart } from "./types";
+import type {
+  OpTokenValue,
+  SymbolTokenValue,
+  Token,
+  TokenWordPart,
+} from "./types";
 import { findAnsiCEnd, heredocDelimiter } from "./utils";
 
 export function tokenize(
@@ -38,6 +43,7 @@ export function tokenize(
   // meaning inside such tests, so we suppress comment tokenization there.
   const supportsTestClause = options.dialect !== "posix";
   let testDepth = 0;
+  let regexNext = false;
 
   const isTestOpenToken = (parts: TokenWordPart[]): boolean =>
     parts.length === 1 && parts[0]?.type === "lit" && parts[0].value === "[[";
@@ -248,7 +254,7 @@ export function tokenize(
       }
     }
 
-    if (isDigit(ch)) {
+    if (isDigit(ch) && testDepth === 0) {
       let j = i;
       while (j < source.length && isDigit(source.charAt(j))) {
         j += 1;
@@ -268,7 +274,16 @@ export function tokenize(
       }
     }
 
-    if (ch === "(" && source.charAt(i + 1) === "(" && atBoundary) {
+    const last = tokens[tokens.length - 1];
+    const prevIsFor =
+      last?.type === "word" &&
+      last.parts[0]?.type === "lit" &&
+      last.parts[0].value === "for";
+    if (
+      ch === "(" &&
+      source.charAt(i + 1) === "(" &&
+      (atBoundary || prevIsFor)
+    ) {
       let j = i + 2;
       let depth = 0;
       while (j < source.length) {
@@ -331,7 +346,7 @@ export function tokenize(
       continue;
     }
 
-    {
+    if (testDepth === 0) {
       const redir = tryRedirOp(source, i);
       if (redir) {
         if (redir.op === "&>" || redir.op === "&>>" || redir.op === "<<<") {
@@ -381,7 +396,7 @@ export function tokenize(
           i += 1;
           continue;
         }
-      } else {
+      } else if (!(regexNext && ch === "(")) {
         tokens.push({
           type: "symbol",
           value: ch as SymbolTokenValue,
@@ -415,6 +430,26 @@ export function tokenize(
       });
       atBoundary = true;
       i += 2;
+      continue;
+    }
+
+    const multiOps: [string, OpTokenValue][] = [
+      [";;&", ";;&"],
+      [";;", ";;"],
+      [";&", ";&"],
+      ["|&", "|&"],
+    ];
+    const multi = multiOps.find(([text]) => source.startsWith(text, i));
+    if (multi) {
+      const [text, value] = multi;
+      tokens.push({
+        type: "op",
+        value,
+        pos: map.posAt(i),
+        end: map.posAt(i + text.length),
+      });
+      atBoundary = true;
+      i += text.length;
       continue;
     }
 
@@ -500,15 +535,24 @@ export function tokenize(
         }
       }
 
-      if (
-        currentChar === " " ||
-        currentChar === "\t" ||
-        currentChar === "\n" ||
-        operatorChars.has(currentChar) ||
-        redirChars.has(currentChar) ||
-        currentChar === "(" ||
-        currentChar === ")"
-      ) {
+      const isParen = currentChar === "(" || currentChar === ")";
+      const isTestAngle =
+        testDepth > 0 && (currentChar === "<" || currentChar === ">");
+      const isRegexLiteral =
+        regexNext &&
+        (isParen ||
+          ((currentChar === "|" || currentChar === "&") &&
+            source.charAt(i + 1) !== currentChar));
+      const breaksWord =
+        !isTestAngle &&
+        !isRegexLiteral &&
+        (currentChar === " " ||
+          currentChar === "\t" ||
+          currentChar === "\n" ||
+          operatorChars.has(currentChar) ||
+          redirChars.has(currentChar) ||
+          isParen);
+      if (breaksWord) {
         break;
       }
       // `{` and `}` are deliberately NOT word-terminators: mid-word braces
@@ -524,7 +568,16 @@ export function tokenize(
           i += 1;
         }
         if (i >= source.length) {
-          throw new Error("Unclosed single quote");
+          const message = "Unclosed single quote";
+          if (!errors) throw new Error(message);
+          errors.push({ message, pos: map.posAt(sglStart) });
+          parts.push({
+            type: "sgl",
+            value: source.slice(start),
+            pos: map.posAt(sglStart),
+            end: map.posAt(source.length),
+          });
+          break;
         }
         parts.push({
           type: "sgl",
@@ -540,7 +593,7 @@ export function tokenize(
       if (currentChar === '"') {
         flushLit();
         const dblStart = i;
-        const dbl = scanDoubleQuoted(source, i + 1, map, options);
+        const dbl = scanDoubleQuoted(source, i + 1, map, options, errors);
         parts.push({
           type: "dbl",
           parts: dbl.parts,
@@ -549,6 +602,7 @@ export function tokenize(
         });
         i = dbl.end;
         litStart = i;
+        if (dbl.unclosed) break;
         continue;
       }
 
@@ -557,7 +611,19 @@ export function tokenize(
         const ansiStart = i;
         const close = findAnsiCEnd(source, i + 2);
         if (close === -1) {
-          throw new Error("Unclosed ANSI-C quote");
+          const message = "Unclosed ANSI-C quote";
+          if (!errors) throw new Error(message);
+          errors.push({ message, pos: map.posAt(ansiStart) });
+          parts.push({
+            type: "ansi-c",
+            value: source.slice(i + 2),
+            raw: source.slice(i),
+            pos: map.posAt(ansiStart),
+            end: map.posAt(source.length),
+          });
+          i = source.length;
+          litStart = i;
+          break;
         }
         parts.push({
           type: "ansi-c",
@@ -574,7 +640,7 @@ export function tokenize(
       if (currentChar === "$" && source.charAt(i + 1) === '"') {
         flushLit();
         const locStart = i;
-        const loc = scanDoubleQuoted(source, i + 2, map, options);
+        const loc = scanDoubleQuoted(source, i + 2, map, options, errors);
         parts.push({
           type: "locale-str",
           parts: loc.parts,
@@ -583,6 +649,7 @@ export function tokenize(
         });
         i = loc.end;
         litStart = i;
+        if (loc.unclosed) break;
         continue;
       }
 
@@ -634,6 +701,11 @@ export function tokenize(
       } else if (isTestCloseToken(parts) && testDepth > 0) {
         testDepth--;
       }
+      regexNext =
+        testDepth > 0 &&
+        parts.length === 1 &&
+        parts[0]?.type === "lit" &&
+        parts[0].value === "=~";
     }
 
     queueHeredocIfPending();
@@ -664,7 +736,8 @@ function scanDoubleQuoted(
   from: number,
   map: SourceMap,
   options: ParseOptions,
-): { parts: TokenWordPart[]; end: number } {
+  errors?: ParseError[],
+): { parts: TokenWordPart[]; end: number; unclosed?: boolean } {
   const parts: TokenWordPart[] = [];
   let buf = "";
   let litStart = from;
@@ -721,5 +794,9 @@ function scanDoubleQuoted(
     buf += ch;
     i += 1;
   }
-  throw new Error("Unclosed double quote");
+  const message = "Unclosed double quote";
+  if (!errors) throw new Error(message);
+  errors.push({ message, pos: map.posAt(from - 1) });
+  flushLit();
+  return { parts, end: source.length, unclosed: true };
 }

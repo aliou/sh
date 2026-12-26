@@ -3,9 +3,11 @@ import type {
   BinaryArithm,
   BinaryArithmOp,
   ParamExp,
+  ParseOptions,
   Pos,
   UnaryArithm,
   UnaryArithmOp,
+  Word,
 } from "../ast";
 import {
   isDigit,
@@ -15,6 +17,10 @@ import {
   specialParams,
 } from "../tokenizer/charsets";
 import { SourceMap } from "../tokenizer/cursor";
+import { scanBacktick } from "../tokenizer/scan-backtick";
+import { scanExpansion } from "../tokenizer/scan-expansion";
+import type { TokenWordPart } from "../tokenizer/types";
+import { convertWordPart } from "./words";
 
 function arithDigitValue(c: string): number {
   if (c >= "0" && c <= "9") return c.charCodeAt(0) - "0".charCodeAt(0);
@@ -56,14 +62,24 @@ export type ArithBase = {
 export function parseArithmetic(
   source: string,
   base: ArithBase,
+  options?: ParseOptions,
+  foldFragment?: (
+    raw: string,
+    options: ParseOptions | undefined,
+    base: Pos,
+  ) => Word,
 ): ArithExpr | undefined {
-  const tokens = tokenizeArith(source);
+  const map = new SourceMap(source);
+  const tokens = tokenizeArith(source, map, options);
   if (tokens.length === 0) return undefined;
   const ctx: Ctx = {
     tokens,
     index: 0,
     base,
-    map: new SourceMap(source),
+    map,
+    source,
+    options,
+    foldFragment,
   };
   const expr = parseExpr(ctx, 0);
   if (ctx.index < ctx.tokens.length) {
@@ -77,6 +93,7 @@ function tokDisplay(t: ArithTok | undefined): string {
   if (!t) return "?";
   if (t.type === "lparen") return "(";
   if (t.type === "rparen") return ")";
+  if (t.type === "expansion") return t.part.type;
   return t.value;
 }
 
@@ -84,10 +101,41 @@ function tokDisplay(t: ArithTok | undefined): string {
 
 type ArithTok =
   | { type: "num"; value: string; offset: number }
-  | { type: "name"; value: string; offset: number }
+  | {
+      type: "name";
+      value: string;
+      offset: number;
+      nameOffset?: number;
+      indexRaw?: string;
+      indexOffset?: number;
+    }
+  | {
+      type: "expansion";
+      part: TokenWordPart;
+      offset: number;
+    }
   | { type: "op"; value: string; offset: number }
   | { type: "lparen"; offset: number }
   | { type: "rparen"; offset: number };
+
+function findBracketEnd(s: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    const c = s.charAt(i);
+    if (c === "'" || c === '"') {
+      const close = s.indexOf(c, i + 1);
+      if (close === -1) return -1;
+      i = close;
+      continue;
+    }
+    if (c === "[") depth++;
+    else if (c === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
 
 /** Operators tried longest-first. */
 const OPS = [
@@ -131,7 +179,11 @@ const OPS = [
   ":",
 ];
 
-function tokenizeArith(s: string): ArithTok[] {
+function tokenizeArith(
+  s: string,
+  map: SourceMap,
+  options?: ParseOptions,
+): ArithTok[] {
   const toks: ArithTok[] = [];
   let i = 0;
   while (i < s.length) {
@@ -139,6 +191,20 @@ function tokenizeArith(s: string): ArithTok[] {
     if (c === " " || c === "\t" || c === "\n" || c === "\r") {
       i++;
       continue;
+    }
+    if (c === "`") {
+      const bt = scanBacktick(s, i, map);
+      toks.push({ type: "expansion", part: bt.part, offset: i });
+      i = bt.end;
+      continue;
+    }
+    if (c === "$") {
+      const exp = scanExpansion(s, i, map, options);
+      if (exp) {
+        toks.push({ type: "expansion", part: exp.part, offset: i });
+        i = exp.end;
+        continue;
+      }
     }
     if (c === "(") {
       toks.push({ type: "lparen", offset: i });
@@ -157,12 +223,22 @@ function tokenizeArith(s: string): ArithTok[] {
       const next = s.charAt(j);
       if (j < s.length && isNameStart(next)) {
         while (j < s.length && isNameChar(s.charAt(j))) j++;
-        toks.push({ type: "name", value: s.slice(i + 1, j), offset: i });
+        toks.push({
+          type: "name",
+          value: s.slice(i + 1, j),
+          offset: i,
+          nameOffset: i + 1,
+        });
         i = j;
         continue;
       }
       if (j < s.length && (isDigit(next) || specialParams.has(next))) {
-        toks.push({ type: "name", value: next, offset: i });
+        toks.push({
+          type: "name",
+          value: next,
+          offset: i,
+          nameOffset: i + 1,
+        });
         i += 2;
         continue;
       }
@@ -196,7 +272,20 @@ function tokenizeArith(s: string): ArithTok[] {
     if (isNameStart(c)) {
       let j = i + 1;
       while (j < s.length && isNameChar(s.charAt(j))) j++;
-      toks.push({ type: "name", value: s.slice(i, j), offset: i });
+      const tok: Extract<ArithTok, { type: "name" }> = {
+        type: "name",
+        value: s.slice(i, j),
+        offset: i,
+      };
+      if (s.charAt(j) === "[") {
+        const close = findBracketEnd(s, j);
+        if (close !== -1) {
+          tok.indexRaw = s.slice(j + 1, close);
+          tok.indexOffset = j + 1;
+          j = close + 1;
+        }
+      }
+      toks.push(tok);
       i = j;
       continue;
     }
@@ -271,6 +360,11 @@ interface Ctx {
   index: number;
   base: ArithBase;
   map: SourceMap;
+  source: string;
+  options?: ParseOptions | undefined;
+  foldFragment?:
+    | ((raw: string, options: ParseOptions | undefined, base: Pos) => Word)
+    | undefined;
 }
 
 const peek = (ctx: Ctx) => ctx.tokens[ctx.index];
@@ -361,6 +455,20 @@ function parsePostfix(ctx: Ctx): ArithExpr {
 function parsePrimary(ctx: Ctx): ArithExpr {
   const tok = advance(ctx);
   if (!tok) throw new Error("Unexpected end of arithmetic expression");
+  if (tok.type === "expansion") {
+    const node = convertWordPart(tok.part, ctx.options, ctx.base);
+    if (node.type === "ArithExp") {
+      const x = node.x;
+      if (!x) throw new Error("Empty arithmetic expansion");
+      return x;
+    }
+    if (node.type === "CmdSubst" || node.type === "ParamExp") {
+      return node as unknown as ArithExpr;
+    }
+    throw new Error(
+      `Unsupported expansion ${node.type} in arithmetic at offset ${tok.offset}`,
+    );
+  }
   if (tok.type === "num") {
     return {
       type: "ArithLit",
@@ -369,11 +477,23 @@ function parsePrimary(ctx: Ctx): ArithExpr {
     };
   }
   if (tok.type === "name") {
+    const nameOffset = tok.nameOffset ?? tok.offset;
+    const indexBase =
+      tok.indexRaw !== undefined
+        ? translate(ctx, tok.indexOffset ?? 0)
+        : undefined;
     const param: ParamExp = {
       type: "ParamExp",
       short: true,
-      param: { type: "Literal", value: tok.value },
-      ...posOf(ctx, tok.offset, tok.value.length),
+      param: {
+        type: "Literal",
+        value: tok.value,
+        ...posOf(ctx, nameOffset, tok.value.length),
+      },
+      ...posOf(ctx, tok.offset, nameOffset - tok.offset + tok.value.length),
+      ...(tok.indexRaw !== undefined && indexBase && ctx.foldFragment
+        ? { index: ctx.foldFragment(tok.indexRaw, ctx.options, indexBase) }
+        : {}),
     };
     return param;
   }

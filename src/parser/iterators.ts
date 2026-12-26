@@ -1,12 +1,19 @@
-import type { CStyleLoop, ForClause, Pos, SelectClause, Word } from "../ast";
+import type {
+  CStyleLoop,
+  ForClause,
+  Pos,
+  SelectClause,
+  Statement,
+  Word,
+} from "../ast";
 import { checkLang, isZsh } from "../dialect";
 import { tokenPartsText } from "../tokenizer";
 import { SourceMap } from "../tokenizer/cursor";
 import { parseArithmetic } from "./arith-parser";
-import { parseStatementsUntilKeyword } from "./clauses";
+import { parseBlock, parseStatementsUntilKeyword } from "./clauses";
 import { parseTrailingRedirects } from "./redirects";
 import { matchSeparator, type ParserState } from "./state";
-import { wordFromToken } from "./words";
+import { wordFromShellSource, wordFromToken } from "./words";
 
 type TopLevelPart = { raw: string; offset: number };
 
@@ -72,15 +79,23 @@ export function parseForOrCStyleLoop(s: ParserState): ForClause | CStyleLoop {
     s.consume();
   }
   s.skipSeparators({ semicolon: isZsh(s.options.dialect) });
-  s.consumeKeyword("do");
-  const body = parseStatementsUntilKeyword(s, "do", ["done"]);
-  const done = s.consumeKeyword("done");
+  let body: Statement[];
+  let endPos: Pos | undefined;
+  if (s.matchSymbol("{")) {
+    const block = parseBlock(s);
+    body = block.body;
+    endPos = block.end;
+  } else {
+    s.consumeKeyword("do");
+    body = parseStatementsUntilKeyword(s, "do", ["done"]);
+    endPos = s.consumeKeyword("done").end;
+  }
   const node: ForClause = {
     type: "ForClause",
     name,
     body,
     pos: forTok.pos,
-    end: done.end,
+    end: endPos ?? forTok.pos,
   };
   if (items) node.items = items;
   parseTrailingRedirects(s, node);
@@ -112,27 +127,50 @@ export function parseCStyleLoop(s: ParserState, startPos: Pos): CStyleLoop {
     };
   };
   const init = initPart?.raw
-    ? parseArithmetic(initPart.raw, baseFor(initPart))
+    ? parseArithmetic(
+        initPart.raw,
+        baseFor(initPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
   const cond = condPart?.raw
-    ? parseArithmetic(condPart.raw, baseFor(condPart))
+    ? parseArithmetic(
+        condPart.raw,
+        baseFor(condPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
   const post = postPart?.raw
-    ? parseArithmetic(postPart.raw, baseFor(postPart))
+    ? parseArithmetic(
+        postPart.raw,
+        baseFor(postPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
 
   if (matchSeparator(s)) {
     s.consume();
   }
   s.skipSeparators({ semicolon: isZsh(s.options.dialect) });
-  s.consumeKeyword("do");
-  const body = parseStatementsUntilKeyword(s, "do", ["done"]);
-  const done = s.consumeKeyword("done");
+  let body: Statement[];
+  let endPos: Pos | undefined;
+  if (s.matchSymbol("{")) {
+    const block = parseBlock(s);
+    body = block.body;
+    endPos = block.end;
+  } else {
+    s.consumeKeyword("do");
+    body = parseStatementsUntilKeyword(s, "do", ["done"]);
+    endPos = s.consumeKeyword("done").end;
+  }
   const loop: CStyleLoop = {
     type: "CStyleLoop",
     body,
     pos: startPos,
-    end: done.end,
+    end: endPos ?? startPos,
   };
   if (init !== undefined) loop.init = init;
   if (cond !== undefined) loop.cond = cond;
@@ -168,15 +206,23 @@ export function parseSelectClause(s: ParserState): SelectClause {
     s.consume();
   }
   s.skipSeparators({ semicolon: isZsh(s.options.dialect) });
-  s.consumeKeyword("do");
-  const body = parseStatementsUntilKeyword(s, "do", ["done"]);
-  const done = s.consumeKeyword("done");
+  let body: Statement[];
+  let endPos: Pos | undefined;
+  if (s.matchSymbol("{")) {
+    const block = parseBlock(s);
+    body = block.body;
+    endPos = block.end;
+  } else {
+    s.consumeKeyword("do");
+    body = parseStatementsUntilKeyword(s, "do", ["done"]);
+    endPos = s.consumeKeyword("done").end;
+  }
   const node: SelectClause = {
     type: "SelectClause",
     name,
     body,
     pos: head.pos,
-    end: done.end,
+    end: endPos ?? head.pos,
   };
   if (items) node.items = items;
   parseTrailingRedirects(s, node);

@@ -40,8 +40,10 @@ describe("security: arithmetic operand substitution visibility", () => {
     expect(hasSubstitution(ast)).toBe(true);
   });
 
-  it("arithcmd_control: (( a[$(...)]=1 )) is rejected, not hidden", () => {
-    expect(() => parse("(( a[$(echo AR_MARK >&2)]=1 ))")).toThrow();
+  it("arithcmd_control: (( a[$(...)]=1 )) surfaces the substitution", () => {
+    const { ast } = parse("(( a[$(echo AR_MARK >&2)]=1 ))");
+    expect(hasSubstitution(ast)).toBe(true);
+    expect(extractCommandNames(ast)).toContain("echo");
   });
 
   it("neg_export: export 'a[$(...)]=1' stays a plain word", () => {

@@ -151,10 +151,18 @@ export class Parser {
 
   private buildProgram(body: Statement[], startPos: Pos): Program {
     const endPos = this.state.lastEnd() ?? startPos;
+    const firstComment = this.state.comments[0];
+    const commentPos = firstComment?.pos;
+    const pos =
+      this.state.options.keepComments &&
+      commentPos &&
+      commentPos.offset < startPos.offset
+        ? commentPos
+        : startPos;
     const program: Program = {
       type: "Program",
       body,
-      pos: startPos,
+      pos,
       end: endPos,
     };
     if (this.state.options.keepComments && this.state.comments.length > 0) {
