@@ -8,3 +8,5 @@ fi
 direnv allow
 
 direnv exec . pnpm install
+
+direnv exec . pnpm lefthook install
