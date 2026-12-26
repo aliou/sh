@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { CmdSubst, Pos, SimpleCommand, WhileClause } from "../ast";
+import type {
+  CmdSubst,
+  Pos,
+  SimpleCommand,
+  WhileClause,
+  ArithExpr,
+  ParamExp,
+} from "../ast";
 import { parse } from "../parse";
 
 function substOf(src: string, index: number): CmdSubst {
@@ -186,6 +193,38 @@ describe("position tracking", () => {
     expect(
       src.slice(expectDefined(lit.pos).offset, expectDefined(lit.end).offset),
     ).toBe("hello");
+  });
+
+  it("attaches positions to parameter expansion names and operands", () => {
+    const src = 'echo ${a:-"b c"}';
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const part = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (part.type !== "ParamExp") throw new Error("expected ParamExp");
+    const name = expectDefined(part.param);
+    expect(
+      src.slice(expectDefined(name.pos).offset, expectDefined(name.end).offset),
+    ).toBe("a");
+    const word = expectDefined(expectDefined(part.exp).word);
+    expect(
+      src.slice(expectDefined(word.pos).offset, expectDefined(word.end).offset),
+    ).toBe('"b c"');
+  });
+
+  it("attaches positions to arithmetic variables", () => {
+    const src = "echo $((ab))";
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const part = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (part.type !== "ArithExp") throw new Error("expected ArithExp");
+    const operand = expectDefined(part.x) as ArithExpr;
+    if (operand.type !== "ParamExp") throw new Error("expected ParamExp");
+    const name = expectDefined(operand.param);
+    expect(
+      src.slice(expectDefined(name.pos).offset, expectDefined(name.end).offset),
+    ).toBe("ab");
   });
 
   it("tracks line and col for statements across newlines inside substitution", () => {
