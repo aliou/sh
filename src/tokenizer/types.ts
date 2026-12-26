@@ -1,6 +1,7 @@
 import type { Pos, RedirOp } from "../ast";
 
-export type OpTokenValue = "&&" | "||" | "|" | ";" | "&" | "!";
+export type OpTokenValue =
+  "&&" | "||" | "|" | "|&" | ";" | ";;" | ";&" | ";;&" | "&" | "!";
 
 export type SymbolTokenValue = "(" | ")" | "{" | "}";
 
