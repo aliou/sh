@@ -6,7 +6,7 @@ import { parseArithmetic } from "./arith-parser";
 import { parseStatementsUntilKeyword } from "./clauses";
 import { parseTrailingRedirects } from "./redirects";
 import { matchSeparator, type ParserState } from "./state";
-import { wordFromToken } from "./words";
+import { wordFromShellSource, wordFromToken } from "./words";
 
 type TopLevelPart = { raw: string; offset: number };
 
@@ -112,13 +112,28 @@ export function parseCStyleLoop(s: ParserState, startPos: Pos): CStyleLoop {
     };
   };
   const init = initPart?.raw
-    ? parseArithmetic(initPart.raw, baseFor(initPart))
+    ? parseArithmetic(
+        initPart.raw,
+        baseFor(initPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
   const cond = condPart?.raw
-    ? parseArithmetic(condPart.raw, baseFor(condPart))
+    ? parseArithmetic(
+        condPart.raw,
+        baseFor(condPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
   const post = postPart?.raw
-    ? parseArithmetic(postPart.raw, baseFor(postPart))
+    ? parseArithmetic(
+        postPart.raw,
+        baseFor(postPart),
+        s.options,
+        wordFromShellSource,
+      )
     : undefined;
 
   if (matchSeparator(s)) {
