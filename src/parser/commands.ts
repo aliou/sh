@@ -38,6 +38,7 @@ import {
   convertWordPart,
   sliceLitPart,
   splitIndexedArrayElem,
+  wordFromShellSource,
   wordFromToken,
 } from "./words";
 
@@ -207,11 +208,16 @@ function consumeArithCmd(s: ParserState): ArithCmd {
   if (token.type !== "arith-cmd")
     throw new Error("Expected arithmetic command");
   checkLang(s.options.dialect, token.pos, "(( ))", ["bash", "mksh", "zsh"]);
-  const x = parseArithmetic(token.expr, {
-    offset: token.innerOffset,
-    line: token.pos.line,
-    col: token.pos.col + 2,
-  });
+  const x = parseArithmetic(
+    token.expr,
+    {
+      offset: token.innerOffset,
+      line: token.pos.line,
+      col: token.pos.col + 2,
+    },
+    s.options,
+    wordFromShellSource,
+  );
   const cmd: ArithCmd = {
     type: "ArithCmd",
     pos: token.pos,

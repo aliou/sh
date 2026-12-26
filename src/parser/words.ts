@@ -451,11 +451,16 @@ export function convertWordPart(
     }
     case "arith-exp": {
       const pos = anchor(part.pos);
-      const x = parseArithmetic(part.raw, {
-        offset: pos.offset + (part.innerOffset - part.pos.offset),
-        line: pos.line,
-        col: pos.col + 3,
-      });
+      const x = parseArithmetic(
+        part.raw,
+        {
+          offset: pos.offset + (part.innerOffset - part.pos.offset),
+          line: pos.line,
+          col: pos.col + 3,
+        },
+        options,
+        wordFromShellSource,
+      );
       if (!x) {
         throw new Error("Empty arithmetic expansion");
       }
@@ -560,7 +565,7 @@ function parseSubstBody(
  * into the literal text around them. When `base` is given, fragment
  * positions are anchored to the source.
  */
-function wordFromShellSource(
+export function wordFromShellSource(
   raw: string,
   options?: ParseOptions,
   base?: Pos,

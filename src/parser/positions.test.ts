@@ -171,6 +171,52 @@ describe("position tracking", () => {
     expect(ast.pos).toEqual<Pos>({ offset: 0, line: 1, col: 1 });
   });
 
+  it("parses expansions and indexing inside arithmetic", () => {
+    const cases: [string, string][] = [
+      ["echo $(( ${a} + 1 ))", "${a}"],
+      ["echo $(( $(a) + 1 ))", "$(a)"],
+      ["echo $(( `a` + 1 ))", "`a`"],
+    ];
+    for (const [src, expected] of cases) {
+      const { ast } = parse(src);
+      const cmd = expectDefined(ast.body[0]).command as SimpleCommand;
+      const part = expectDefined(
+        expectDefined(expectDefined(cmd.words)[1]).parts[0],
+      );
+      if (part.type !== "ArithExp") throw new Error("expected ArithExp");
+      let node = expectDefined(part.x);
+      while (node.type === "BinaryArithm" || node.type === "ParenArithm") {
+        node = expectDefined(node.x);
+      }
+      expect(ast).toBeDefined();
+      expect(
+        src.slice(
+          expectDefined(node.pos).offset,
+          expectDefined(node.end).offset,
+        ),
+      ).toBe(expected);
+    }
+  });
+
+  it("parses array indexing inside arithmetic", () => {
+    const src = "echo $((a[i+1]+1))";
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const part = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (part.type !== "ArithExp") throw new Error("expected ArithExp");
+    let node = expectDefined(part.x);
+    while (node.type === "BinaryArithm") node = expectDefined(node.x);
+    if (node.type !== "ParamExp") throw new Error("expected ParamExp");
+    const index = expectDefined(node.index);
+    expect(
+      src.slice(
+        expectDefined(index.pos).offset,
+        expectDefined(index.end).offset,
+      ),
+    ).toBe("i+1");
+  });
+
   it("tracks line and col for statements across newlines inside substitution", () => {
     const src = "echo $(echo a\necho b)";
     const subst = substOf(src, 1);
