@@ -714,8 +714,8 @@ function scanDoubleQuoted(
       continue;
     }
     if (ch === '"') {
-      i += 1;
       flushLit();
+      i += 1;
       return { parts, end: i };
     }
     buf += ch;

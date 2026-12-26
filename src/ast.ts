@@ -6,6 +6,7 @@ export type ParseOptions = {
   keepComments?: boolean;
   /** If true, do not throw on parse errors; collect them on the result. */
   recoverErrors?: boolean;
+  fragmentTokens?: boolean;
 };
 
 /** A position in the source. `offset` is 0-indexed bytes; `line`/`col` are 1-indexed. */

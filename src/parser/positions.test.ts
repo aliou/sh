@@ -114,6 +114,80 @@ describe("position tracking", () => {
     expect(innerName(inner)).toEqual<Pos>({ offset: 6, line: 1, col: 7 });
   });
 
+  it("anchors nested command substitution bodies to the source", () => {
+    const src = "echo $(echo $(rm -rf x))";
+    const outer = substOf(src, 1);
+    const outerStmt = expectDefined(outer.stmts[0]);
+    const outerCmd = outerStmt.command as SimpleCommand;
+    const inner = expectDefined(
+      expectDefined(expectDefined(outerCmd.words)[1]).parts[0],
+    );
+    if (inner.type !== "CmdSubst") throw new Error("expected CmdSubst");
+    expect(inner.pos).toEqual<Pos>({ offset: 12, line: 1, col: 13 });
+    expect(inner.end).toEqual<Pos>({ offset: 23, line: 1, col: 24 });
+    const stmt = expectDefined(inner.stmts[0]);
+    expect(stmt.pos).toEqual<Pos>({ offset: 14, line: 1, col: 15 });
+    expect(innerName(stmt.command as SimpleCommand)).toEqual<Pos>({
+      offset: 14,
+      line: 1,
+      col: 15,
+    });
+  });
+
+  it("anchors backticks nested inside command substitution to the source", () => {
+    const src = "echo $(echo `rm -rf x`)";
+    const outer = substOf(src, 1);
+    const outerStmt = expectDefined(outer.stmts[0]);
+    const outerCmd = outerStmt.command as SimpleCommand;
+    const inner = expectDefined(
+      expectDefined(expectDefined(outerCmd.words)[1]).parts[0],
+    );
+    if (inner.type !== "CmdSubst") throw new Error("expected CmdSubst");
+    expect(inner.pos).toEqual<Pos>({ offset: 12, line: 1, col: 13 });
+    const stmt = expectDefined(inner.stmts[0]);
+    expect(stmt.pos).toEqual<Pos>({ offset: 13, line: 1, col: 14 });
+    expect(innerName(stmt.command as SimpleCommand)).toEqual<Pos>({
+      offset: 13,
+      line: 1,
+      col: 14,
+    });
+  });
+
+  it("anchors nested bodies inside process substitution to the source", () => {
+    const src = "cat <(echo $(rm -rf x))";
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const proc = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (proc.type !== "ProcSubst") throw new Error("expected ProcSubst");
+    const outerStmt = expectDefined(proc.stmts[0]);
+    const outerCmd = outerStmt.command as SimpleCommand;
+    const inner = expectDefined(
+      expectDefined(expectDefined(outerCmd.words)[1]).parts[0],
+    );
+    if (inner.type !== "CmdSubst") throw new Error("expected CmdSubst");
+    const stmt = expectDefined(inner.stmts[0]);
+    expect(innerName(stmt.command as SimpleCommand)).toEqual<Pos>({
+      offset: 13,
+      line: 1,
+      col: 14,
+    });
+  });
+
+  it("excludes the closing quote from double-quoted literal positions", () => {
+    const src = 'echo "hello"';
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const part = expectDefined(
+      expectDefined(expectDefined(cmd.words)[1]).parts[0],
+    );
+    if (part.type !== "DblQuoted") throw new Error("expected DblQuoted");
+    const lit = expectDefined(expectDefined(part.parts)[0]);
+    if (lit.type !== "Literal") throw new Error("expected Literal");
+    expect(
+      src.slice(expectDefined(lit.pos).offset, expectDefined(lit.end).offset),
+    ).toBe("hello");
+  });
+
   it("tracks line and col for statements across newlines inside substitution", () => {
     const src = "echo $(echo a\necho b)";
     const subst = substOf(src, 1);

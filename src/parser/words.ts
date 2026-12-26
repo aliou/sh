@@ -547,9 +547,12 @@ function parseSubstBody(
   options: ParseOptions | undefined,
   base: Pos | undefined,
 ): Statement[] {
-  const origin: Pos = { offset: 0, line: 1, col: 1 };
   const prog = parseInnerProgram(raw, options, innerBase(part));
-  rebaseTree(prog.body, rebasePos(innerBase(part), base ?? origin));
+  if (base) {
+    rebaseTree(prog.body, rebasePos(innerBase(part), base));
+  } else if (!options?.fragmentTokens) {
+    rebaseTree(prog.body, innerBase(part));
+  }
   return prog.body;
 }
 

@@ -24,9 +24,10 @@ export function parseInnerProgram(
   options?: ParseOptions,
   base?: Pos,
 ): Program {
-  const inner: ParseOptions | undefined = isZsh(options?.dialect)
-    ? { dialect: "zsh" }
-    : undefined;
+  const inner: ParseOptions | undefined = {
+    ...(isZsh(options?.dialect) ? { dialect: "zsh" as const } : {}),
+    fragmentTokens: true,
+  };
   const innerParser = new Parser(tokenize(source), inner);
   try {
     return innerParser.parseProgram();
