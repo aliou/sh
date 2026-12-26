@@ -2,8 +2,7 @@ pre-commit:
   commands:
     check:
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,json}"
-      run: pnpm biome format {staged_files}
-      stage_fixed_files: true
+      run: pnpm lint
     typecheck:
       run: pnpm typecheck
 

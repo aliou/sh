@@ -8,3 +8,6 @@ fi
 direnv allow
 
 direnv exec . pnpm install
+
+# Git hooks (biome check + typecheck pre-commit, tests pre-push).
+direnv exec . pnpm lefthook install
