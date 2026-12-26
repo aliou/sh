@@ -276,18 +276,11 @@ export function tokenize(
       }
     }
 
-    const prevIsFor = (() => {
-      for (let k = tokens.length - 1; k >= 0; k--) {
-        const t = tokens[k];
-        if (!t) return false;
-        if (t.type === "word") {
-          const p = t.parts[0];
-          return p?.type === "lit" && p.value === "for";
-        }
-        return false;
-      }
-      return false;
-    })();
+    const last = tokens[tokens.length - 1];
+    const prevIsFor =
+      last?.type === "word" &&
+      last.parts[0]?.type === "lit" &&
+      last.parts[0].value === "for";
     if (
       ch === "(" &&
       source.charAt(i + 1) === "(" &&
