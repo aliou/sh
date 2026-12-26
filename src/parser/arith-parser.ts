@@ -84,7 +84,7 @@ function tokDisplay(t: ArithTok | undefined): string {
 
 type ArithTok =
   | { type: "num"; value: string; offset: number }
-  | { type: "name"; value: string; offset: number }
+  | { type: "name"; value: string; offset: number; nameOffset?: number }
   | { type: "op"; value: string; offset: number }
   | { type: "lparen"; offset: number }
   | { type: "rparen"; offset: number };
@@ -157,12 +157,22 @@ function tokenizeArith(s: string): ArithTok[] {
       const next = s.charAt(j);
       if (j < s.length && isNameStart(next)) {
         while (j < s.length && isNameChar(s.charAt(j))) j++;
-        toks.push({ type: "name", value: s.slice(i + 1, j), offset: i });
+        toks.push({
+          type: "name",
+          value: s.slice(i + 1, j),
+          offset: i,
+          nameOffset: i + 1,
+        });
         i = j;
         continue;
       }
       if (j < s.length && (isDigit(next) || specialParams.has(next))) {
-        toks.push({ type: "name", value: next, offset: i });
+        toks.push({
+          type: "name",
+          value: next,
+          offset: i,
+          nameOffset: i + 1,
+        });
         i += 2;
         continue;
       }
@@ -369,11 +379,16 @@ function parsePrimary(ctx: Ctx): ArithExpr {
     };
   }
   if (tok.type === "name") {
+    const nameOffset = tok.nameOffset ?? tok.offset;
     const param: ParamExp = {
       type: "ParamExp",
       short: true,
-      param: { type: "Literal", value: tok.value },
-      ...posOf(ctx, tok.offset, tok.value.length),
+      param: {
+        type: "Literal",
+        value: tok.value,
+        ...posOf(ctx, nameOffset, tok.value.length),
+      },
+      ...posOf(ctx, tok.offset, nameOffset - tok.offset + tok.value.length),
     };
     return param;
   }

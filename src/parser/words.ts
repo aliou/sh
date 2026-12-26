@@ -617,6 +617,17 @@ function wordFromShellSource(
     }
   }
   pushGap(raw.length);
+  if (parts.length > 0) {
+    const first = parts[0]!;
+    const last = parts[parts.length - 1]!;
+    const pos = first.pos;
+    const end = last.end;
+    return {
+      type: "Word",
+      parts,
+      ...(pos && end ? { pos, end } : {}),
+    };
+  }
   return parts.length === 0 ? strToWord("") : { type: "Word", parts };
 }
 
@@ -721,10 +732,19 @@ export function convertParamExp(
 ): ParamExp {
   const anchor = (pos: Pos): Pos => (base ? rebasePos(pos, base) : pos);
   const pos = anchor(part.pos);
+  let prefix0 = part.braced ? "${" : "$";
+  if (part.length) prefix0 += "#";
+  if (part.excl) prefix0 += "!";
+  prefix0 += part.name;
   const out: ParamExp = {
     type: "ParamExp",
     short: !part.braced,
-    param: { type: "Literal", value: part.name },
+    param: {
+      type: "Literal",
+      value: part.name,
+      pos: absPos(pos, prefix0, prefix0.length - part.name.length),
+      end: absPos(pos, prefix0, prefix0.length),
+    },
     pos,
     end: anchor(part.end),
   };
@@ -734,10 +754,7 @@ export function convertParamExp(
   // of the `${...}` source; each starts right after its syntactic marker.
   // Track the source text from the expansion start so base positions
   // account for newlines inside earlier fragments.
-  let prefix = part.braced ? "${" : "$";
-  if (part.length) prefix += "#";
-  if (part.excl) prefix += "!";
-  prefix += part.name;
+  let prefix = prefix0;
   const baseAfter = (text: string): Pos => absPos(pos, text, text.length);
   if (part.index !== undefined) {
     out.index = wordFromShellSource(
