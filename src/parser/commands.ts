@@ -111,12 +111,12 @@ export function parseLogical(s: ParserState): Command {
 
 export function parsePipeline(s: ParserState): Command {
   const first = parseCommandAtom(s);
-  if (!s.matchOp("|")) {
+  if (!s.matchOp("|") && !s.matchOp("|&")) {
     return first;
   }
   const firstStmt = wrapStatement(first);
   const commands: Statement[] = [firstStmt];
-  while (s.matchOp("|")) {
+  while (s.matchOp("|") || s.matchOp("|&")) {
     const opToken = s.consume();
     if (opToken.type !== "op") {
       throw new Error("Expected pipe operator");
@@ -290,7 +290,7 @@ function looksLikeFuncDecl(s: ParserState): boolean {
     const tok = s.peekToken(i);
     if (!tok) return false;
     if (tok.type === "comment" || tok.type === "newline") continue;
-    return tok.type === "symbol" && tok.value === "{";
+    return tok.type === "symbol" && (tok.value === "{" || tok.value === "(");
   }
 }
 
@@ -324,6 +324,17 @@ function parseFunctionDecl(s: ParserState): FunctionDecl {
       end: block.end ?? startPos,
     };
     parseTrailingRedirects(s, node);
+    return node;
+  }
+  if (s.matchSymbol("(")) {
+    const sub = parseSubshell(s);
+    const node: FunctionDecl = {
+      type: "FunctionDecl",
+      name,
+      body: [wrapStatement(sub)],
+      pos: startPos,
+      end: sub.end ?? startPos,
+    };
     return node;
   }
   throw new Error("Expected function body block");

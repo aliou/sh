@@ -13,7 +13,12 @@ import { scanBacktick } from "./scan-backtick";
 import { scanExpansion } from "./scan-expansion";
 import { scanExtGlob } from "./scan-extglob";
 import { tryRedirOp } from "./scan-redir";
-import type { SymbolTokenValue, Token, TokenWordPart } from "./types";
+import type {
+  OpTokenValue,
+  SymbolTokenValue,
+  Token,
+  TokenWordPart,
+} from "./types";
 import { findAnsiCEnd, heredocDelimiter } from "./utils";
 
 export function tokenize(
@@ -415,6 +420,28 @@ export function tokenize(
       });
       atBoundary = true;
       i += 2;
+      continue;
+    }
+
+    // Multi-character operators must be recognized before their single-char
+    // prefixes: `;;&` before `;;` before `;`, `|&` before `|`.
+    const multiOps: [string, OpTokenValue][] = [
+      [";;&", ";;&"],
+      [";;", ";;"],
+      [";&", ";&"],
+      ["|&", "|&"],
+    ];
+    const multi = multiOps.find(([text]) => source.startsWith(text, i));
+    if (multi) {
+      const [text, value] = multi;
+      tokens.push({
+        type: "op",
+        value,
+        pos: map.posAt(i),
+        end: map.posAt(i + text.length),
+      });
+      atBoundary = true;
+      i += text.length;
       continue;
     }
 
