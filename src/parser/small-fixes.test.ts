@@ -173,6 +173,18 @@ describe("small parser fixes from mvdan/sh changelog", () => {
       expect(ast.body[0]?.command?.type).toBe("FunctionDecl");
     });
 
+    it("parses < and > comparisons inside [[ ]]", () => {
+      for (const src of ["[[ a < b ]]", "[[ a > b ]]"]) {
+        const { ast } = parse(src);
+        expect(ast.body[0]?.command?.type).toBe("TestClause");
+      }
+    });
+
+    it("parses regex operands inside [[ ]]", () => {
+      const { ast } = parse("[[ a =~ (x|y)z ]]");
+      expect(ast.body[0]?.command?.type).toBe("TestClause");
+    });
+
     it("parses subshell function bodies with the function keyword", () => {
       const { ast } = parse("function f() ( a )");
       expect(ast.body[0]?.command?.type).toBe("FunctionDecl");
