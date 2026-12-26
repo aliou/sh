@@ -524,7 +524,16 @@ export function tokenize(
           i += 1;
         }
         if (i >= source.length) {
-          throw new Error("Unclosed single quote");
+          const message = "Unclosed single quote";
+          if (!errors) throw new Error(message);
+          errors.push({ message, pos: map.posAt(sglStart) });
+          parts.push({
+            type: "sgl",
+            value: source.slice(start),
+            pos: map.posAt(sglStart),
+            end: map.posAt(source.length),
+          });
+          break;
         }
         parts.push({
           type: "sgl",
@@ -540,7 +549,7 @@ export function tokenize(
       if (currentChar === '"') {
         flushLit();
         const dblStart = i;
-        const dbl = scanDoubleQuoted(source, i + 1, map, options);
+        const dbl = scanDoubleQuoted(source, i + 1, map, options, errors);
         parts.push({
           type: "dbl",
           parts: dbl.parts,
@@ -549,6 +558,7 @@ export function tokenize(
         });
         i = dbl.end;
         litStart = i;
+        if (dbl.unclosed) break;
         continue;
       }
 
@@ -557,7 +567,19 @@ export function tokenize(
         const ansiStart = i;
         const close = findAnsiCEnd(source, i + 2);
         if (close === -1) {
-          throw new Error("Unclosed ANSI-C quote");
+          const message = "Unclosed ANSI-C quote";
+          if (!errors) throw new Error(message);
+          errors.push({ message, pos: map.posAt(ansiStart) });
+          parts.push({
+            type: "ansi-c",
+            value: source.slice(i + 2),
+            raw: source.slice(i),
+            pos: map.posAt(ansiStart),
+            end: map.posAt(source.length),
+          });
+          i = source.length;
+          litStart = i;
+          break;
         }
         parts.push({
           type: "ansi-c",
@@ -574,7 +596,7 @@ export function tokenize(
       if (currentChar === "$" && source.charAt(i + 1) === '"') {
         flushLit();
         const locStart = i;
-        const loc = scanDoubleQuoted(source, i + 2, map, options);
+        const loc = scanDoubleQuoted(source, i + 2, map, options, errors);
         parts.push({
           type: "locale-str",
           parts: loc.parts,
@@ -583,6 +605,7 @@ export function tokenize(
         });
         i = loc.end;
         litStart = i;
+        if (loc.unclosed) break;
         continue;
       }
 
@@ -664,7 +687,8 @@ function scanDoubleQuoted(
   from: number,
   map: SourceMap,
   options: ParseOptions,
-): { parts: TokenWordPart[]; end: number } {
+  errors?: ParseError[],
+): { parts: TokenWordPart[]; end: number; unclosed?: boolean } {
   const parts: TokenWordPart[] = [];
   let buf = "";
   let litStart = from;
@@ -721,5 +745,9 @@ function scanDoubleQuoted(
     buf += ch;
     i += 1;
   }
-  throw new Error("Unclosed double quote");
+  const message = "Unclosed double quote";
+  if (!errors) throw new Error(message);
+  errors.push({ message, pos: map.posAt(from - 1) });
+  flushLit();
+  return { parts, end: source.length, unclosed: true };
 }
