@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type {
+  ArithExpr,
   CmdSubst,
+  ParamExp,
   Pos,
   SimpleCommand,
   WhileClause,
-  ArithExpr,
-  ParamExp,
 } from "../ast";
 import { parse } from "../parse";
 
@@ -151,6 +151,24 @@ describe("position tracking", () => {
     expect(
       src.slice(expectDefined(name.pos).offset, expectDefined(name.end).offset),
     ).toBe("ab");
+  });
+
+  it("ends a heredoc redirect at its delimiter", () => {
+    const src = "cat <<EOF\nhi\nEOF";
+    const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
+    const redir = expectDefined(expectDefined(cmd.redirects)[0]);
+    expect(
+      src.slice(
+        expectDefined(redir.pos).offset,
+        expectDefined(redir.end).offset,
+      ),
+    ).toBe("<<EOF");
+  });
+
+  it("extends the program range over a leading comment", () => {
+    const src = "# comment\necho hi";
+    const { ast } = parse(src, { keepComments: true });
+    expect(ast.pos).toEqual<Pos>({ offset: 0, line: 1, col: 1 });
   });
 
   it("tracks line and col for statements across newlines inside substitution", () => {
