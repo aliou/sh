@@ -43,6 +43,9 @@ export function tokenize(
   // meaning inside such tests, so we suppress comment tokenization there.
   const supportsTestClause = options.dialect !== "posix";
   let testDepth = 0;
+  // True right after a `=~` word inside [[ ]]: the next word is a regex,
+  // so parens, pipes, ampersands and angle brackets stay word literals.
+  let regexNext = false;
 
   const isTestOpenToken = (parts: TokenWordPart[]): boolean =>
     parts.length === 1 && parts[0]?.type === "lit" && parts[0].value === "[[";
@@ -253,7 +256,7 @@ export function tokenize(
       }
     }
 
-    if (isDigit(ch)) {
+    if (isDigit(ch) && testDepth === 0) {
       let j = i;
       while (j < source.length && isDigit(source.charAt(j))) {
         j += 1;
@@ -336,7 +339,7 @@ export function tokenize(
       continue;
     }
 
-    {
+    if (testDepth === 0) {
       const redir = tryRedirOp(source, i);
       if (redir) {
         if (redir.op === "&>" || redir.op === "&>>" || redir.op === "<<<") {
@@ -386,6 +389,9 @@ export function tokenize(
           i += 1;
           continue;
         }
+      } else if (regexNext && ch === "(") {
+        // Fall through to word parsing: inside [[ ]], a ( after =~ opens
+        // a regex group and is part of the word.
       } else {
         tokens.push({
           type: "symbol",
@@ -527,6 +533,9 @@ export function tokenize(
         }
       }
 
+      const isParen = currentChar === "(" || currentChar === ")";
+      const isTestAngle =
+        testDepth > 0 && (currentChar === "<" || currentChar === ">");
       if (
         currentChar === " " ||
         currentChar === "\t" ||
@@ -536,7 +545,19 @@ export function tokenize(
         currentChar === "(" ||
         currentChar === ")"
       ) {
-        break;
+        if (isTestAngle) {
+          // Fall through: angle brackets are comparison operators inside
+          // [[ ]] and part of regex words after =~.
+        } else if (
+          (regexNext && isParen) ||
+          (regexNext &&
+            (currentChar === "|" || currentChar === "&") &&
+            source.charAt(i + 1) !== currentChar)
+        ) {
+          // Fall through: inside a =~ regex word these stay literal.
+        } else {
+          break;
+        }
       }
       // `{` and `}` are deliberately NOT word-terminators: mid-word braces
       // are part of the literal (a brace expansion candidate). Block
@@ -684,6 +705,11 @@ export function tokenize(
       } else if (isTestCloseToken(parts) && testDepth > 0) {
         testDepth--;
       }
+      regexNext =
+        testDepth > 0 &&
+        parts.length === 1 &&
+        parts[0]?.type === "lit" &&
+        parts[0].value === "=~";
     }
 
     queueHeredocIfPending();
