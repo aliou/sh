@@ -141,6 +141,44 @@ describe("small parser fixes from mvdan/sh changelog", () => {
     });
   });
 
+  describe("audit: bash syntax gaps", () => {
+    it("parses |& stderr pipelines", () => {
+      const { ast } = parse("a |& b");
+      const cmd = ast.body[0]?.command;
+      expect(cmd?.type).toBe("Pipeline");
+    });
+
+    it("parses case patterns wrapped in parens", () => {
+      const { ast } = parse("case x in (a) b;; esac");
+      const clause = ast.body[0]?.command;
+      expect(clause?.type).toBe("CaseClause");
+    });
+
+    it("parses ;& fallthrough case items", () => {
+      const { ast } = parse("case x in a) ;;& b) ;; c) ;; esac");
+      const clause: any = ast.body[0]?.command;
+      expect(clause?.type).toBe("CaseClause");
+      expect(clause?.items).toHaveLength(3);
+    });
+
+    it("parses ;;& continue-match case items", () => {
+      const { ast } = parse("case x in a) ;;& b) ;; c) ;; esac");
+      const clause: any = ast.body[0]?.command;
+      expect(clause?.type).toBe("CaseClause");
+      expect(clause?.items).toHaveLength(3);
+    });
+
+    it("parses subshell function bodies", () => {
+      const { ast } = parse("f() ( a )");
+      expect(ast.body[0]?.command?.type).toBe("FunctionDecl");
+    });
+
+    it("parses subshell function bodies with the function keyword", () => {
+      const { ast } = parse("function f() ( a )");
+      expect(ast.body[0]?.command?.type).toBe("FunctionDecl");
+    });
+  });
+
   describe("comments after a word are not started by #", () => {
     // The `#` only starts a comment at a word boundary.
     it("treats `foo#bar` as a single literal word", () => {

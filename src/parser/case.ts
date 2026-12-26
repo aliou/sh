@@ -21,6 +21,9 @@ export function parseCaseClause(s: ParserState): CaseClause {
   while (!s.matchKeyword("esac")) {
     const itemStart = s.peek()?.pos ?? head.pos;
     const patterns: Word[] = [];
+    if (s.matchSymbol("(")) {
+      s.consumeSymbol("(");
+    }
     while (!s.matchSymbol(")")) {
       if (s.matchWord()) {
         const patternToken = s.consume();
@@ -47,7 +50,6 @@ export function parseCaseClause(s: ParserState): CaseClause {
       end: itemEnd,
     });
     if (isCaseItemEnd(s)) {
-      s.consume();
       s.consume();
     }
     s.skipSeparators({ semicolon: isZsh(s.options.dialect) });
@@ -93,13 +95,14 @@ function skipCaseStatementSeparators(s: ParserState): void {
 }
 
 export function isCaseItemEnd(s: ParserState): boolean {
-  if (!s.matchOp(";") || !s.peekOp(";")) return false;
-  if (isZsh(s.options.dialect)) return true;
   const tok = s.peek();
-  const next = s.peekToken(1);
-  return (
-    tok?.type === "op" &&
-    next?.type === "op" &&
-    next.pos.offset === tok.end.offset
-  );
+  if (tok?.type !== "op") return false;
+  if (tok.value === ";;" || tok.value === ";&" || tok.value === ";;&") {
+    return true;
+  }
+  if (isZsh(s.options.dialect)) {
+    const next = s.peekToken(1);
+    return tok.value === ";" && next?.type === "op" && next.value === ";";
+  }
+  return false;
 }
