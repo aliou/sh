@@ -2,7 +2,6 @@ import type {
   ArithExpr,
   BinaryArithm,
   BinaryArithmOp,
-  CmdSubst,
   ParamExp,
   ParseOptions,
   Pos,
@@ -119,7 +118,6 @@ type ArithTok =
   | { type: "lparen"; offset: number }
   | { type: "rparen"; offset: number };
 
-/** Find the `]` closing a `[` at `open`, honoring nested brackets, or -1. */
 function findBracketEnd(s: string, open: number): number {
   let depth = 0;
   for (let i = open; i < s.length; i++) {

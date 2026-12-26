@@ -43,8 +43,6 @@ export function tokenize(
   // meaning inside such tests, so we suppress comment tokenization there.
   const supportsTestClause = options.dialect !== "posix";
   let testDepth = 0;
-  // True right after a `=~` word inside [[ ]]: the next word is a regex,
-  // so parens, pipes, ampersands and angle brackets stay word literals.
   let regexNext = false;
 
   const isTestOpenToken = (parts: TokenWordPart[]): boolean =>
@@ -398,10 +396,7 @@ export function tokenize(
           i += 1;
           continue;
         }
-      } else if (regexNext && ch === "(") {
-        // Fall through to word parsing: inside [[ ]], a ( after =~ opens
-        // a regex group and is part of the word.
-      } else {
+      } else if (!(regexNext && ch === "(")) {
         tokens.push({
           type: "symbol",
           value: ch as SymbolTokenValue,
@@ -438,8 +433,6 @@ export function tokenize(
       continue;
     }
 
-    // Multi-character operators must be recognized before their single-char
-    // prefixes: `;;&` before `;;` before `;`, `|&` before `|`.
     const multiOps: [string, OpTokenValue][] = [
       [";;&", ";;&"],
       [";;", ";;"],
@@ -545,28 +538,22 @@ export function tokenize(
       const isParen = currentChar === "(" || currentChar === ")";
       const isTestAngle =
         testDepth > 0 && (currentChar === "<" || currentChar === ">");
-      if (
-        currentChar === " " ||
-        currentChar === "\t" ||
-        currentChar === "\n" ||
-        operatorChars.has(currentChar) ||
-        redirChars.has(currentChar) ||
-        currentChar === "(" ||
-        currentChar === ")"
-      ) {
-        if (isTestAngle) {
-          // Fall through: angle brackets are comparison operators inside
-          // [[ ]] and part of regex words after =~.
-        } else if (
-          (regexNext && isParen) ||
-          (regexNext &&
-            (currentChar === "|" || currentChar === "&") &&
-            source.charAt(i + 1) !== currentChar)
-        ) {
-          // Fall through: inside a =~ regex word these stay literal.
-        } else {
-          break;
-        }
+      const isRegexLiteral =
+        regexNext &&
+        (isParen ||
+          ((currentChar === "|" || currentChar === "&") &&
+            source.charAt(i + 1) !== currentChar));
+      const breaksWord =
+        !isTestAngle &&
+        !isRegexLiteral &&
+        (currentChar === " " ||
+          currentChar === "\t" ||
+          currentChar === "\n" ||
+          operatorChars.has(currentChar) ||
+          redirChars.has(currentChar) ||
+          isParen);
+      if (breaksWord) {
+        break;
       }
       // `{` and `}` are deliberately NOT word-terminators: mid-word braces
       // are part of the literal (a brace expansion candidate). Block
