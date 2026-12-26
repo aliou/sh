@@ -20,6 +20,7 @@ import {
 import { SourceMap } from "../tokenizer/cursor";
 import { scanBacktick } from "../tokenizer/scan-backtick";
 import { scanExpansion } from "../tokenizer/scan-expansion";
+import type { TokenWordPart } from "../tokenizer/types";
 import { convertWordPart } from "./words";
 
 function arithDigitValue(c: string): number {
@@ -111,7 +112,7 @@ type ArithTok =
     }
   | {
       type: "expansion";
-      part: import("../tokenizer/types").TokenWordPart;
+      part: TokenWordPart;
       offset: number;
     }
   | { type: "op"; value: string; offset: number }
