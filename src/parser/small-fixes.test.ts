@@ -168,6 +168,16 @@ describe("small parser fixes from mvdan/sh changelog", () => {
       expect(clause?.items).toHaveLength(3);
     });
 
+    it("parses c-style for without a space after for", () => {
+      const { ast } = parse("for((i=0;i<1;i++)); do :; done");
+      expect(ast.body[0]?.command?.type).toBe("CStyleLoop");
+    });
+
+    it("parses a brace group as a for loop body", () => {
+      const { ast } = parse("for x in a; { b; }");
+      expect(ast.body[0]?.command?.type).toBe("ForClause");
+    });
+
     it("parses subshell function bodies", () => {
       const { ast } = parse("f() ( a )");
       expect(ast.body[0]?.command?.type).toBe("FunctionDecl");
