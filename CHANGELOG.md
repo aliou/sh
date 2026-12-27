@@ -1,5 +1,15 @@
 # @aliou/sh
 
+## 0.4.3
+
+### Patch Changes
+
+- 085612e: Parse substitutions and array indexing inside arithmetic. `${name}`, `$name`, `$(cmd)`, backticks, and `name[expr]` subscripts inside `$(( ))` and `(( ))` now produce `ParamExp` and `CmdSubst` nodes anchored to the source instead of throwing; `CmdSubst` joined the `ArithExpr` union. Substitutions in arithmetic subscripts stay visible in the tree for static analysis (previously `(( a[$(...)]=1 ))` was rejected outright).
+- acb5aa7: Parse more bash syntax: `|&` stderr pipelines, `;;`/`;&`/`;;&` case item terminators, patterns wrapped in parens (`case x in (a) ...`), and subshell function bodies (`f() ( ... )`, with or without the `function` keyword). `|&` parses as a pipeline; the AST does not yet distinguish it from `|`.
+- dd93cc1: Parse `for ((...))` with no space after `for`, and a `{ ...; }` brace group as the body of `for`, `while`, `until`, and `select` loops in place of `do ... done` (bash allows both).
+- 99d0e53: Anchor nested substitution bodies (command substitution, backticks, process substitution) to the source. Bodies parsed inside an already-reparsed substitution fragment were shifted twice, so in `echo $(echo $(rm -rf x))` the inner `rm` resolved past the end of the input. Also exclude the closing quote from double-quoted literal positions.
+- 2812956: Parse `[[ ]]` comparison and regex syntax: `<` and `>` as binary operators (no longer tokenized as redirects inside `[[ ]]`), and regex right-hand sides of `=~` containing parens and single `|`/`&` (e.g. `[[ a =~ (x|y)z ]]`). Quoting rules are unchanged; a `=~` right-hand side is treated as a single word up to the next whitespace.
+
 ## 0.4.2
 
 ### Patch Changes
