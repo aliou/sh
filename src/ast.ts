@@ -334,7 +334,13 @@ export type BinaryTestOp =
   | "="
   | "-ef"
   | "-nt"
-  | "-ot";
+  | "-ot"
+  | "-eq"
+  | "-ne"
+  | "-lt"
+  | "-le"
+  | "-gt"
+  | "-ge";
 
 export type UnaryTestOp =
   | "!"
