@@ -1,5 +1,13 @@
 # @aliou/sh
 
+## 0.4.4
+
+### Patch Changes
+
+- 3218743: Keep redirects after brace-bodied `for` and `select` loops.
+- 422ebd6: Fix command spans in heredocs inside command substitutions.
+- cdc2363: Fix numeric comparisons in Bash `[[ ]]` tests.
+
 ## 0.4.3
 
 ### Patch Changes
