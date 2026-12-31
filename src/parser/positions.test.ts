@@ -181,6 +181,37 @@ describe("position tracking", () => {
     });
   });
 
+  it.each([
+    { expansion: "$(echo x)", col: 5 },
+    { expansion: "`echo x`", col: 4 },
+  ])("anchors $expansion inside a nested heredoc", ({ expansion, col }) => {
+    const src = `echo $(cat <<EOF\n  ${expansion}\nEOF\n)`;
+    const outer = substOf(src, 1);
+    const cat = outer.stmts[0]?.command;
+    if (cat?.type !== "SimpleCommand") throw new Error("expected cat command");
+    const heredoc = expectDefined(cat.redirects?.[0]?.heredoc);
+    const subst = heredoc.parts.find((part) => part.type === "CmdSubst");
+    const stmt = expectDefined(subst?.stmts[0]);
+    const offset = src.indexOf("echo x");
+    expect(stmt.pos).toEqual<Pos>({ offset, line: 2, col });
+    expect(stmt.end).toEqual<Pos>({
+      offset: offset + 6,
+      line: 2,
+      col: col + 6,
+    });
+    const cmd = stmt.command;
+    if (cmd.type !== "SimpleCommand") throw new Error("expected echo command");
+    const name = expectDefined(cmd.words?.[0]);
+    expect(name.pos).toEqual(stmt.pos);
+    expect(name.end).toEqual<Pos>({
+      offset: offset + 4,
+      line: 2,
+      col: col + 4,
+    });
+    expect(expectDefined(name.parts[0]).pos).toEqual(name.pos);
+    expect(expectDefined(name.parts[0]).end).toEqual(name.end);
+  });
+
   it("excludes the closing quote from double-quoted literal positions", () => {
     const src = 'echo "hello"';
     const cmd = expectDefined(parse(src).ast.body[0]).command as SimpleCommand;
