@@ -38,6 +38,45 @@ describe("TestClause structured AST", () => {
     });
   });
 
+  it.each(["-eq", "-ne", "-lt", "-le", "-gt", "-ge"])(
+    "binary numeric comparison %s",
+    (op) => {
+      expect(testOf(`[[ 2 ${op} 1 ]]`).x).toMatchAst({
+        type: "BinaryTest",
+        op,
+        x: litWord("2"),
+        y: litWord("1"),
+      });
+    },
+  );
+
+  it("keeps numeric comparisons in a compound loop condition", () => {
+    const loop = parse('while [[ $# -gt 0 && -n "$1" ]]; do :; done').ast
+      .body[0]?.command;
+    if (loop?.type !== "WhileClause") throw new Error("expected WhileClause");
+    expect(loop.cond[0]?.command).toMatchObject({
+      type: "TestClause",
+      x: {
+        type: "BinaryTest",
+        op: "&&",
+        x: { type: "BinaryTest", op: "-gt" },
+        y: { type: "UnaryTest", op: "-n" },
+      },
+    });
+    expect(loop.body[0]?.command.type).toBe("SimpleCommand");
+  });
+
+  it.each(['"-gt"', "\\-gt"])(
+    "rejects a quoted or escaped %s as a numeric operator",
+    (op) => {
+      expect(() => parse(`[[ 2 ${op} 1 ]]`)).toThrow();
+    },
+  );
+
+  it("rejects a numeric comparison without a right operand", () => {
+    expect(() => parse("[[ 2 -gt ]]")).toThrow();
+  });
+
   it("binary regex =~", () => {
     expect(testOf("[[ foo =~ bar ]]").x).toMatchAst({
       type: "BinaryTest",

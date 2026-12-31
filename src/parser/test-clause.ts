@@ -48,6 +48,15 @@ const TEST_BINARY_OPS = new Set<string>([
   "-ot",
 ]);
 
+const NUMERIC_TEST_BINARY_OPS = [
+  "-eq",
+  "-ne",
+  "-lt",
+  "-le",
+  "-gt",
+  "-ge",
+] as const satisfies readonly BinaryTestOp[];
+
 export function parseTestClause(s: ParserState): TestClause {
   const open = s.consumeKeyword("[[");
   checkLang(s.options.dialect, open.pos, "[[", ["bash", "mksh", "zsh"]);
@@ -138,6 +147,7 @@ function peekTestBinaryOp(s: ParserState): BinaryTestOp | undefined {
   if (tok.type === "word") {
     const text = tokenPartsText(tok.parts);
     if (TEST_BINARY_OPS.has(text)) return text as BinaryTestOp;
+    return NUMERIC_TEST_BINARY_OPS.find((op) => s.matchKeyword(op));
   }
   return undefined;
 }
