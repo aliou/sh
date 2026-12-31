@@ -11,7 +11,10 @@ import { tokenPartsText } from "../tokenizer";
 import { SourceMap } from "../tokenizer/cursor";
 import { parseArithmetic } from "./arith-parser";
 import { parseBlock, parseStatementsUntilKeyword } from "./clauses";
-import { parseTrailingRedirects } from "./redirects";
+import {
+  parseTrailingRedirects,
+  withSuppressedTrailingRedirects,
+} from "./redirects";
 import { matchSeparator, type ParserState } from "./state";
 import { wordFromShellSource, wordFromToken } from "./words";
 
@@ -82,7 +85,7 @@ export function parseForOrCStyleLoop(s: ParserState): ForClause | CStyleLoop {
   let body: Statement[];
   let endPos: Pos | undefined;
   if (s.matchSymbol("{")) {
-    const block = parseBlock(s);
+    const block = withSuppressedTrailingRedirects(s, () => parseBlock(s));
     body = block.body;
     endPos = block.end;
   } else {
@@ -158,7 +161,7 @@ export function parseCStyleLoop(s: ParserState, startPos: Pos): CStyleLoop {
   let body: Statement[];
   let endPos: Pos | undefined;
   if (s.matchSymbol("{")) {
-    const block = parseBlock(s);
+    const block = withSuppressedTrailingRedirects(s, () => parseBlock(s));
     body = block.body;
     endPos = block.end;
   } else {
@@ -209,7 +212,7 @@ export function parseSelectClause(s: ParserState): SelectClause {
   let body: Statement[];
   let endPos: Pos | undefined;
   if (s.matchSymbol("{")) {
-    const block = parseBlock(s);
+    const block = withSuppressedTrailingRedirects(s, () => parseBlock(s));
     body = block.body;
     endPos = block.end;
   } else {

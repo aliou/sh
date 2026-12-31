@@ -107,6 +107,65 @@ describe("parse: redirects after compound commands", () => {
     });
   });
 
+  it("attaches trailing redirects to a brace-bodied for loop", () => {
+    const src = "for x in y; { :; } < in > out";
+    const result = parse(src);
+    expect(result).toMatchAst({
+      ast: program(
+        stmt({
+          ...forClause("x", [stmt(simple(":"))], [word("y")]),
+          redirects: [redirect("<", "in"), redirect(">", "out")],
+        }),
+      ),
+    });
+    expect(result.ast.body[0]?.command.end?.offset).toBe(src.length);
+  });
+
+  it("attaches a redirect to a brace-bodied C-style for loop", () => {
+    expect(parse("for ((i=0;i<3;i++)); { :; } > out")).toMatchAst({
+      ast: program(
+        stmt({
+          ...cStyleLoop([stmt(simple(":"))], "i=0", "i<3", "i++"),
+          redirects: [redirect(">", "out")],
+        }),
+      ),
+    });
+  });
+
+  it("attaches a redirect to a brace-bodied select loop", () => {
+    expect(parse("select x in y; { break; } < in")).toMatchAst({
+      ast: program(
+        stmt({
+          ...selectClause("x", [stmt(simple("break"))], [word("y")]),
+          redirects: [redirect("<", "in")],
+        }),
+      ),
+    });
+  });
+
+  it("keeps redirects on the loop and the nested block that owns them", () => {
+    expect(
+      parse("for x in y; { { :; } > inner; } <<IN\nhello\nIN\necho after"),
+    ).toMatchAst({
+      ast: program(
+        stmt({
+          ...forClause(
+            "x",
+            [
+              stmt({
+                ...block(stmt(simple(":"))),
+                redirects: [redirect(">", "inner")],
+              }),
+            ],
+            [word("y")],
+          ),
+          redirects: [heredocRedirect("<<", "IN", "hello\n")],
+        }),
+        stmt(simple("echo", "after")),
+      ),
+    });
+  });
+
   it("attaches a heredoc to an if clause", () => {
     expect(
       parse("if foo; then bar; fi <<EOF\ncat\nEOF\necho after"),
