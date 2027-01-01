@@ -22,7 +22,11 @@ export const NO_POS: Pos = { offset: 0, line: 0, col: 0 };
  */
 type Located = { pos?: Pos; end?: Pos };
 
-export type Literal = Located & { type: "Literal"; value: string };
+export type Literal = Located & {
+  type: "Literal";
+  value: string;
+  escaped?: boolean;
+};
 export type SglQuoted = Located & { type: "SglQuoted"; value: string };
 export type DblQuoted = Located & { type: "DblQuoted"; parts: WordPart[] };
 /**

@@ -337,11 +337,25 @@ describe("position tracking", () => {
     const { ast } = parse("echo a\\ \\" + "\nb");
     const cmd = expectDefined(ast.body[0]).command as SimpleCommand;
     const word = expectDefined(expectDefined(cmd.words)[1]);
-    const part = expectDefined(word.parts[0]);
-    expect(part.type).toBe("Literal");
-    if (part.type !== "Literal") throw new Error("expected literal part");
-    expect(part.value).toBe("a b");
-    expect(part.pos).toEqual<Pos>({ offset: 5, line: 1, col: 6 });
-    expect(part.end).toEqual<Pos>({ offset: 11, line: 2, col: 2 });
+    const [a, space, b] = word.parts;
+    expect(a).toMatchObject({
+      type: "Literal",
+      value: "a",
+      pos: { offset: 5, line: 1, col: 6 },
+      end: { offset: 6, line: 1, col: 7 },
+    });
+    expect(space).toMatchObject({
+      type: "Literal",
+      value: " ",
+      escaped: true,
+      pos: { offset: 6, line: 1, col: 7 },
+      end: { offset: 8, line: 1, col: 9 },
+    });
+    expect(b).toMatchObject({
+      type: "Literal",
+      value: "b",
+      pos: { offset: 10, line: 2, col: 1 },
+      end: { offset: 11, line: 2, col: 2 },
+    });
   });
 });

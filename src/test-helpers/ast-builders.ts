@@ -46,6 +46,12 @@ export const lit = (value: string): Literal => ({
   value,
   ...P,
 });
+export const esc = (value: string): Literal => ({
+  type: "Literal",
+  value,
+  escaped: true,
+  ...P,
+});
 export const sgl = (value: string): SglQuoted => ({
   type: "SglQuoted",
   value,

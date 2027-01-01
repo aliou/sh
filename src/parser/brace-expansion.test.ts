@@ -3,8 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { BraceExp, Word, WordPart } from "../ast";
 import { parse } from "../parse";
 import { splitBraces } from "../split-braces";
+import { paramExp } from "../test-helpers/ast-builders";
 
 const lit = (s: string): WordPart => ({ type: "Literal", value: s });
+const esc = (s: string): WordPart => ({
+  type: "Literal",
+  value: s,
+  escaped: true,
+});
 const word = (...parts: WordPart[]): Word => ({ type: "Word", parts });
 
 function parseFirstWord(src: string): Word {
@@ -196,23 +202,95 @@ describe("splitBraces", () => {
     );
   });
 
-  it("escaped braces and commas (single-char literal parts) never form braces", () => {
-    // Contract token shape for `\{a,b\}`: escaped characters are their own
-    // single-character literal parts between plain lit runs.
-    const w = word(lit("{"), lit("a,b"), lit("}"));
-    splitBraces(w);
-    expect(w).toMatchAst(word(lit("{"), lit("a,b"), lit("}")));
-  });
-
   it("an escaped comma inside a brace stays literal data", () => {
-    // `a{b\,c,d}`: the escaped comma is its own literal part.
-    const w = word(lit("a{b"), lit(","), lit("c,d}"));
+    const w = parseFirstWord("a{b\\,c,d}");
     splitBraces(w);
     expect(w).toMatchAst(
       word(
         lit("a"),
-        brace(false, word(lit("b"), lit(","), lit("c")), word(lit("d"))),
+        brace(false, word(lit("b"), esc(","), lit("c")), word(lit("d"))),
       ),
+    );
+  });
+
+  it("a doubled backslash before a comma keeps it in the element", () => {
+    const w = parseFirstWord("{a\\\\,b}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(brace(false, word(lit("a"), esc("\\")), word(lit("b")))),
+    );
+  });
+});
+
+describe("splitBraces with backslash-escaped braces", () => {
+  it("leaves \\{a,b\\} as plain text", () => {
+    const w = parseFirstWord("\\{a,b\\}");
+    expect(splitBraces(w)).toBe(true);
+    expect(w).toMatchAst(word(esc("{"), lit("a,b"), esc("}")));
+  });
+
+  it("leaves {a\\,b} as plain text", () => {
+    const w = parseFirstWord("{a\\,b}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(lit("{"), lit("a"), esc(","), lit("b"), lit("}")),
+    );
+  });
+
+  it("leaves {a,b\\} as plain text", () => {
+    const w = parseFirstWord("{a,b\\}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(lit("{"), lit("a"), lit(","), lit("b"), esc("}")),
+    );
+  });
+
+  it("leaves the range \\{1..3\\} as plain text", () => {
+    const w = parseFirstWord("\\{1..3\\}");
+    splitBraces(w);
+    expect(w).toMatchAst(word(esc("{"), lit("1..3"), esc("}")));
+  });
+
+  it("leaves nested escaped braces as plain text", () => {
+    const w = parseFirstWord("\\{a\\{b,c\\}\\}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(esc("{"), lit("a"), esc("{"), lit("b,c"), esc("}"), esc("}")),
+    );
+  });
+
+  it("expands only the unescaped brace next to an escaped one", () => {
+    const w = parseFirstWord("\\{a,b\\}{c,d}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(
+        esc("{"),
+        lit("a,b"),
+        esc("}"),
+        brace(false, word(lit("c")), word(lit("d"))),
+      ),
+    );
+  });
+
+  it("keeps the escaped backslash literal before a brace expansion", () => {
+    const w = parseFirstWord("\\\\{a,b}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(esc("\\"), brace(false, word(lit("a")), word(lit("b")))),
+    );
+  });
+
+  it("leaves an escaped brace before an expansion as plain text", () => {
+    const w = parseFirstWord("\\{$foo,bar}");
+    splitBraces(w);
+    expect(w).toMatchAst(word(esc("{"), paramExp("foo"), lit(",bar}")));
+  });
+
+  it("leaves {a\\,$foo} as plain text", () => {
+    const w = parseFirstWord("{a\\,$foo}");
+    splitBraces(w);
+    expect(w).toMatchAst(
+      word(lit("{"), lit("a"), esc(","), paramExp("foo"), lit("}")),
     );
   });
 });

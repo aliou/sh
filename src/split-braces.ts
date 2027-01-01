@@ -20,8 +20,6 @@ type BraceState = {
  *
  * Mirrors the contract of mvdan/sh's `syntax.SplitBraces`: malformed brace
  * expressions are left as plain literals rather than producing errors.
- * Escaped braces/commas arrive as single-character Literal parts (per the
- * tokenizer quoting contract) and never take part in brace syntax.
  */
 export function splitBraces(word: Word): boolean {
   const hasBrace = word.parts.some(
@@ -95,17 +93,7 @@ export function splitBraces(word: Word): boolean {
       continue;
     }
     const value = wp.value;
-    // Escaped characters arrive as their own single-character Literal
-    // parts, sandwiched between plain lit runs (the tokenizer merges
-    // contiguous literal text otherwise). A lone `{`, `}` or `,` bordered
-    // by plain Literals is escaped data, never brace syntax; a lone `{`
-    // bordering an expansion (e.g. `{$foo,bar}`) still opens a brace.
-    if (
-      value.length === 1 &&
-      (value === "{" || value === "}" || value === ",") &&
-      (word.parts[pi - 1]?.type === "Literal" ||
-        word.parts[pi + 1]?.type === "Literal")
-    ) {
+    if (wp.type === "Literal" && wp.escaped === true) {
       addLit(wp);
       continue;
     }
