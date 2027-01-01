@@ -367,7 +367,11 @@ documented guard sees them:
   `$"..."` produces `LocaleStr`, instead of being mis-split as quoting.
 - Escaped characters never count toward keyword recognition (`time`, the
   declaration builtins) or the `NAME=` split of an assignment prefix.
+- Backslash-escaped characters keep their own `Literal` part with
+  `escaped: true` (so `\{` and `{` are distinguishable in a word); all other
+  literal text coalesces into single `Literal` parts.
 - `splitBraces` keeps comma-list precedence over `..` ranges
   (`{echo,printf..x}` is a list `{echo, printf..x}`, `{1..2,3}` is a list
   `{1..2, 3}`), preserves `..` spelling on fallback, and never forms braces
-  from backslash-escaped characters.
+  from backslash-escaped characters (`\{a,b\}` and `{a\,b}` stay plain
+  text).

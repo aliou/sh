@@ -109,31 +109,37 @@ function rebaseTree(node: unknown, base: Pos): void {
   }
 }
 
-/** Append literal text to `parts`, coalescing with a trailing Literal. */
-function pushLiteral(parts: WordPart[], value: string, pos?: Pos, end?: Pos) {
+function pushLiteral(
+  parts: WordPart[],
+  value: string,
+  pos?: Pos,
+  end?: Pos,
+  escaped?: boolean,
+) {
   if (value.length === 0) return;
   const prev = parts[parts.length - 1];
-  if (prev?.type === "Literal") {
+  if (!escaped && prev?.type === "Literal" && prev.escaped !== true) {
     prev.value += value;
     if (end) prev.end = end;
     return;
   }
   const lit: WordPart = { type: "Literal", value };
+  if (escaped) lit.escaped = true;
   if (pos) lit.pos = pos;
   if (end) lit.end = end;
   parts.push(lit);
 }
 
-/**
- * Merge adjacent Literal parts into one. Escape provenance lives on the
- * token stream (consumed by keyword/assignment checks before conversion);
- * at the AST level `a\ b` is a single literal, matching bash semantics.
- */
 function mergeLiteralParts(parts: WordPart[]): WordPart[] {
   const out: WordPart[] = [];
   for (const part of parts) {
     const prev = out[out.length - 1];
-    if (part.type === "Literal" && prev?.type === "Literal") {
+    if (
+      part.type === "Literal" &&
+      part.escaped !== true &&
+      prev?.type === "Literal" &&
+      prev.escaped !== true
+    ) {
       prev.value += part.value;
       if (part.end) prev.end = part.end;
       continue;
@@ -420,6 +426,7 @@ export function convertWordPart(
       return {
         type: "Literal",
         value: part.value,
+        ...(part.escaped === true ? { escaped: true } : {}),
         pos: anchor(part.pos),
         end: anchor(part.end),
       };
@@ -597,7 +604,13 @@ export function wordFromShellSource(
       case "word":
         for (const part of tok.parts) {
           if (part.type === "lit") {
-            pushLiteral(parts, part.value, anchor(part.pos), anchor(part.end));
+            pushLiteral(
+              parts,
+              part.value,
+              anchor(part.pos),
+              anchor(part.end),
+              part.escaped === true,
+            );
           } else {
             parts.push(convertWordPart(part, options, base));
           }

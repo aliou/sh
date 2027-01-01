@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "../parse";
 import {
   dbl,
+  esc,
   lit,
   program,
   sgl,
@@ -55,10 +56,14 @@ describe("parse (phase 2: words, quotes, comments)", () => {
     });
   });
   it("treats backslash-CR as an escaped CR character, not a fold", () => {
-    // Contract token-api.md §5: only \<LF> folds. `\<CR>` is an escaped
-    // carriage return (data); the following LF ends the statement.
     expect(parse("foo \\\r\n bar")).toMatchAst({
-      ast: program(stmt(simple("foo", "\r")), stmt(simple("bar"))),
+      ast: program(
+        stmt({
+          type: "SimpleCommand",
+          words: [wordParts(lit("foo")), wordParts(esc("\r"))],
+        }),
+        stmt(simple("bar")),
+      ),
     });
   });
 
@@ -70,10 +75,10 @@ describe("parse (phase 2: words, quotes, comments)", () => {
           words: [
             wordParts(lit("find")),
             wordParts(lit(".")),
-            wordParts(lit("(")),
+            wordParts(esc("(")),
             wordParts(lit("-name")),
             wordParts(dbl(lit("*.cs"))),
-            wordParts(lit(")")),
+            wordParts(esc(")")),
           ],
         }),
       ),
@@ -82,17 +87,41 @@ describe("parse (phase 2: words, quotes, comments)", () => {
 
   it("keeps escaped spaces inside the same word", () => {
     expect(parse("echo a\\ b")).toMatchAst({
-      ast: program(stmt(simple("echo", "a b"))),
+      ast: program(
+        stmt({
+          type: "SimpleCommand",
+          words: [
+            wordParts(lit("echo")),
+            wordParts(lit("a"), esc(" "), lit("b")),
+          ],
+        }),
+      ),
     });
   });
 
   it("keeps escaped operators inside literal words", () => {
     expect(parse("echo foo\\;bar")).toMatchAst({
-      ast: program(stmt(simple("echo", "foo;bar"))),
+      ast: program(
+        stmt({
+          type: "SimpleCommand",
+          words: [
+            wordParts(lit("echo")),
+            wordParts(lit("foo"), esc(";"), lit("bar")),
+          ],
+        }),
+      ),
     });
 
     expect(parse("echo a\\|b")).toMatchAst({
-      ast: program(stmt(simple("echo", "a|b"))),
+      ast: program(
+        stmt({
+          type: "SimpleCommand",
+          words: [
+            wordParts(lit("echo")),
+            wordParts(lit("a"), esc("|"), lit("b")),
+          ],
+        }),
+      ),
     });
   });
 
